@@ -78,6 +78,29 @@ npm start
 npm run cert -- --force
 ```
 
+### Доверенный HTTPS через Tailscale Serve
+
+[Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve) даёт постоянный адрес `https://<устройство>.<tailnet>.ts.net` с автоматически выпущенным сертификатом. Динамический IP, NAT и отсутствие проброса портов не мешают подключению. Адрес доступен только устройствам вашего tailnet и не публикуется в открытом интернете.
+
+1. Установите [Tailscale](https://tailscale.com/download) на компьютер с приложением и на устройство, с которого откроете панель.
+2. Оставьте приложение запущенным через `npm start`.
+3. В другом терминале выполните:
+
+```bash
+npm run tailscale
+```
+
+При первом подключении Tailscale откроет страницу входа. Скрипт сам подключит аккаунт, настроит постоянный reverse proxy и выведет HTTPS-адрес. Включите MagicDNS и HTTPS Certificates в [настройках DNS tailnet](https://login.tailscale.com/admin/dns), если Tailscale попросит это сделать.
+
+Serve работает в фоне и восстанавливается после перезагрузки. Локальный `npm start` при этом должен быть запущен. Самоподписанный сертификат остаётся только на loopback-соединении между Tailscale и приложением; браузер получает доверенный сертификат Tailscale.
+
+```bash
+npm run tailscale -- status  # Проверить конфигурацию и показать адрес
+npm run tailscale:stop      # Отключить Serve на настроенном HTTPS-порту
+```
+
+Не используйте `tailscale serve reset`, если на устройстве настроены другие сервисы: он удалит всю конфигурацию Serve.
+
 ### Режим разработки
 
 ```bash
@@ -99,6 +122,9 @@ Vite использует тот же сертификат и проксируе
 | `npm run typecheck` | Проверить TypeScript во всех workspace |
 | `npm run build` | Собрать shared, server и client |
 | `npm start` | Запустить production-сервер на порту 4173 |
+| `npm run tailscale` | Подключить Tailscale и настроить доверенный HTTPS |
+| `npm run tailscale -- status` | Показать состояние Serve и адрес панели |
+| `npm run tailscale:stop` | Отключить Serve |
 
 ## Настройка через окружение
 
@@ -110,6 +136,8 @@ Vite использует тот же сертификат и проксируе
 | `KIMI_CLI_PATH` | `kimi` | Путь к исполняемому файлу Kimi Code |
 | `KIMI_AGENT_TIMEOUT_MS` | `300000` | Тайм-аут одного участника в миллисекундах |
 | `OPENSSL_PATH` | автоматический поиск | Путь к OpenSSL для `npm run cert` |
+| `TAILSCALE_CLI_PATH` | автоматический поиск | Путь к исполняемому файлу Tailscale |
+| `TAILSCALE_HTTPS_PORT` | `443` | Внешний HTTPS-порт Tailscale Serve |
 
 Пример для PowerShell:
 
@@ -146,20 +174,22 @@ curl -k https://localhost:4173/api/health
 ## Структура проекта
 
 ```text
-agents/                  Системные профили шести участников
-certs/openssl.cnf        Конфигурация SAN локального сертификата
-client/                  React, Vite, React Flow и Motion
-server/                  Express, HTTPS, WebSocket и orchestrator
-shared/                  Общие TypeScript-контракты
-scripts/generate-cert.mjs Кроссплатформенная генерация сертификата
-.github/workflows/ci.yml Проверка типов и production-сборка
+agents/                    Системные профили шести участников
+certs/openssl.cnf          Конфигурация SAN локального сертификата
+client/                    React, Vite, React Flow и Motion
+server/                    Express, HTTPS, WebSocket и orchestrator
+shared/                    Общие TypeScript-контракты
+scripts/generate-cert.mjs  Кроссплатформенная генерация сертификата
+scripts/tailscale-serve.mjs Настройка Tailscale Serve
+.github/workflows/ci.yml   Проверка типов и production-сборка
 ```
 
 ## Безопасность и ограничения
 
-- Сервер привязан к `127.0.0.1` и не открыт для других устройств.
+- Сервер привязан к `127.0.0.1`: прямые подключения из локальной сети и интернета невозможны. Tailscale Serve предоставляет доступ только авторизованным устройствам tailnet.
+- Tailscale Serve не включает Funnel: панель не становится общедоступной в интернете.
 - PEM-файлы и закрытый ключ исключены через `.gitignore`.
-- Самоподписанный сертификат защищает локальный транспорт, но не делает его публично доверенным.
+- Самоподписанный сертификат используется только для прямого локального доступа и loopback-proxy. Через `*.ts.net` браузер получает доверенный сертификат.
 - Профили участников содержат `tools: []`: агенты не получают shell и инструменты записи файлов.
 - Каждый участник — отдельная сессия Kimi Code и отдельный расход модельной квоты.
 - Состояние dashboard хранится в памяти сервера. После перезапуска процесса журнал текущего запуска очищается; сессии Kimi Code сохраняются самим CLI.
@@ -175,9 +205,11 @@ scripts/generate-cert.mjs Кроссплатформенная генераци�
 
 **OpenSSL не найден.** Установите OpenSSL либо укажите полный путь в `OPENSSL_PATH`. В Git for Windows он обычно находится в `usr/bin/openssl.exe`.
 
+**Tailscale не найден.** Установите официальный клиент либо задайте `TAILSCALE_CLI_PATH`. Для выпуска сертификата включите MagicDNS и HTTPS Certificates в настройках tailnet.
+
 **Порт 4173 занят.** Остановите прежний локальный сервер или задайте другой `PORT`. В dev-режиме также потребуется изменить proxy в `client/vite.config.ts`.
 
-**Браузер не доверяет сертификату.** Это ожидаемо для self-signed certificate. Не добавляйте его в системное хранилище без необходимости; для постоянного доверенного локального TLS можно отдельно использовать mkcert.
+**Браузер не доверяет сертификату.** Для локального self-signed адреса это ожидаемо. Через Tailscale Serve предупреждения быть не должно: проверьте, что открыт именно `https://<устройство>.<tailnet>.ts.net` и оба устройства подключены к одному tailnet.
 
 ## CI
 

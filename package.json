@@ -19,7 +19,9 @@
     "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w @agent-command-center/shared && npm run build -w server && npm run build -w client",
     "typecheck": "npm run typecheck -w @agent-command-center/shared && npm run typecheck -w server && npm run typecheck -w client",
-    "start": "node server/dist/index.js"
+    "start": "node server/dist/index.js",
+    "tailscale": "node scripts/tailscale-serve.mjs",
+    "tailscale:stop": "node scripts/tailscale-serve.mjs stop"
   },
   "devDependencies": {
     "concurrently": "^9.2.0",
