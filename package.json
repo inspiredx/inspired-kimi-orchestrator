@@ -1,0 +1,28 @@
+{
+  "name": "inspired-kimi-orchestrator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Локальный центр управления командой Kimi Code с живым анимированным графом",
+  "license": "MIT",
+  "author": "Georgiy Kapustin",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "cert": "node scripts/generate-cert.mjs",
+    "predev": "npm run build -w @agent-command-center/shared",
+    "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w @agent-command-center/shared && npm run build -w server && npm run build -w client",
+    "typecheck": "npm run typecheck -w @agent-command-center/shared && npm run typecheck -w server && npm run typecheck -w client",
+    "start": "node server/dist/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "typescript": "^5.8.3"
+  }
+}
