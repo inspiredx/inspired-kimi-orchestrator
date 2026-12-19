@@ -18,6 +18,7 @@
     "predev": "npm run build -w @agent-command-center/shared",
     "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w @agent-command-center/shared && npm run build -w server && npm run build -w client",
+    "pretypecheck": "npm run build -w @agent-command-center/shared",
     "typecheck": "npm run typecheck -w @agent-command-center/shared && npm run typecheck -w server && npm run typecheck -w client",
     "start": "node server/dist/index.js",
     "start:deepseek": "node --env-file=deepseek.local scripts/start-deepseek.mjs",
