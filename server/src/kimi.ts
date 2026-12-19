@@ -10,6 +10,7 @@ const agentTimeoutMs = Number(process.env.KIMI_AGENT_TIMEOUT_MS || 300_000);
 interface RunKimiOptions {
   profilePath: string;
   prompt: string;
+  sessionId: string | null;
   signal: AbortSignal;
   onOutput: (output: string) => void;
 }
@@ -69,14 +70,13 @@ export async function getKimiVersion(): Promise<string> {
 }
 
 export async function runKimiAgent(options: RunKimiOptions): Promise<KimiResult> {
-  const { profilePath, prompt, signal, onOutput } = options;
+  const { profilePath, prompt, sessionId: resumeSessionId, signal, onOutput } = options;
   if (signal.aborted) throw abortError();
 
   const args = [
     '-p',
     prompt,
-    '--agent-file',
-    profilePath,
+    ...(resumeSessionId ? ['--session', resumeSessionId] : ['--agent-file', profilePath]),
     '--output-format',
     'stream-json',
   ];
@@ -89,7 +89,7 @@ export async function runKimiAgent(options: RunKimiOptions): Promise<KimiResult>
   });
 
   let output = '';
-  let sessionId: string | null = null;
+  let sessionId: string | null = resumeSessionId;
   let stderr = '';
   let timedOut = false;
   let settled = false;

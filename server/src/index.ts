@@ -30,6 +30,19 @@ app.get('/api/state', (_request, response) => {
   response.json(orchestrator.getSnapshot());
 });
 
+app.get('/api/history', (_request, response) => {
+  response.json(orchestrator.getHistory());
+});
+
+app.get('/api/history/:id', (request, response) => {
+  const entry = orchestrator.getHistoryEntry(request.params.id);
+  if (!entry) {
+    response.status(404).json({ error: 'Запуск не найден в истории' });
+    return;
+  }
+  response.json(entry);
+});
+
 app.post('/api/runs', (request, response) => {
   const body = request.body as Partial<RunRequest>;
   const goal = typeof body.goal === 'string' ? body.goal.trim() : '';
@@ -56,6 +69,15 @@ app.post('/api/runs/:id/stop', (request, response) => {
     return;
   }
   response.status(202).json({ ok: true });
+});
+
+app.post('/api/context/reset', (_request, response) => {
+  try {
+    orchestrator.resetContext();
+    response.json({ ok: true });
+  } catch (error) {
+    response.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+  }
 });
 
 const clientDist = path.join(projectRoot, 'client', 'dist');

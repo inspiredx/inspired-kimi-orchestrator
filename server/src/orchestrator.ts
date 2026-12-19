@@ -2,18 +2,20 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import type {
   AgentId,
-  AgentState,
   AgentStatus,
   DashboardEvent,
   DashboardEventType,
   DashboardState,
   LiveState,
+  RunHistoryEntry,
+  RunHistorySummary,
   RunMetrics,
   RunStage,
   RunState,
   ServerMessage,
 } from '@agent-command-center/shared';
 import { createInitialAgents, profilePath } from './agents.js';
+import { HistoryStore } from './history.js';
 import { getKimiVersion, runKimiAgent } from './kimi.js';
 
 const statusMessages: Record<AgentStatus, string> = {
@@ -36,6 +38,8 @@ function solutionSection(title: string, text: string): string {
 }
 
 export class Orchestrator extends EventEmitter {
+  private history = new HistoryStore();
+  private sessionIds = new Map<AgentId, string>();
   private state: DashboardState = {
     agents: createInitialAgents(),
     run: null,
@@ -60,6 +64,12 @@ export class Orchestrator extends EventEmitter {
   }
 
   async initialize(): Promise<void> {
+    await this.history.initialize();
+    const savedSessions = this.history.sessionIds();
+    for (const id of Object.keys(savedSessions) as AgentId[]) {
+      const sessionId = savedSessions[id];
+      if (sessionId) this.sessionIds.set(id, sessionId);
+    }
     try {
       const version = await getKimiVersion();
       this.state.cli = { available: true, version };
@@ -72,9 +82,33 @@ export class Orchestrator extends EventEmitter {
     return this.activeRunId;
   }
 
+  resetContext(): void {
+    if (this.activeRunId) throw new Error('Остановите текущий запуск перед сбросом контекста');
+    this.sessionIds.clear();
+  }
+
+  getHistory(): RunHistorySummary[] {
+    return this.history.list();
+  }
+
+  getHistoryEntry(id: string): RunHistoryEntry | null {
+    return this.history.get(id);
+  }
+
   getSnapshot(): DashboardState {
     this.refreshMetrics();
     return structuredClone(this.state);
+  }
+
+  private recordHistory(): void {
+    const snapshot = this.getSnapshot();
+    if (!snapshot.run) return;
+    void this.history.save({
+      run: snapshot.run,
+      agents: snapshot.agents,
+      events: snapshot.events,
+      metrics: snapshot.metrics,
+    });
   }
 
   private getLiveState(): LiveState {
@@ -115,6 +149,9 @@ export class Orchestrator extends EventEmitter {
     if (this.state.events.length > 300) this.state.events.shift();
     const payload: ServerMessage = { type: 'event', event, state: this.getLiveState() };
     this.emit('event', payload);
+    if (['run.started', 'run.completed', 'run.failed', 'run.stopped'].includes(type)) {
+      this.recordHistory();
+    }
   }
 
   private setStage(stage: RunStage, message: string): void {
@@ -172,23 +209,40 @@ export class Orchestrator extends EventEmitter {
 
   private async invoke(id: AgentId, prompt: string, signal: AbortSignal): Promise<string> {
     this.setAgentStatus(id, 'running');
-    const result = await runKimiAgent({
-      profilePath: profilePath(id),
-      prompt,
-      signal,
-      onOutput: (output) => {
-        const agent: AgentState = this.state.agents[id];
-        agent.output = output;
-        agent.preview = preview(output);
-        this.publish('agent.output', preview(output) || 'Получен ответ Kimi', id);
-      },
-    });
-    const agent = this.state.agents[id];
-    agent.output = result.output;
-    agent.preview = preview(result.output);
-    agent.sessionId = result.sessionId;
-    this.setAgentStatus(id, 'done');
-    return result.output;
+    let latestOutput = '';
+    let publishedOutput = '';
+    let outputTimer: ReturnType<typeof setTimeout> | null = null;
+    const publishOutput = () => {
+      outputTimer = null;
+      if (latestOutput === publishedOutput) return;
+      const agent = this.state.agents[id];
+      agent.output = latestOutput;
+      agent.preview = preview(latestOutput);
+      publishedOutput = latestOutput;
+      this.publish('agent.output', agent.preview || 'Получен ответ Kimi', id);
+    };
+
+    try {
+      const result = await runKimiAgent({
+        profilePath: profilePath(id),
+        prompt,
+        sessionId: this.sessionIds.get(id) ?? null,
+        signal,
+        onOutput: (output) => {
+          latestOutput = output;
+          if (outputTimer === null) outputTimer = setTimeout(publishOutput, 100);
+        },
+      });
+      if (outputTimer !== null) clearTimeout(outputTimer);
+      latestOutput = result.output;
+      publishOutput();
+      this.state.agents[id].sessionId = result.sessionId;
+      if (result.sessionId) this.sessionIds.set(id, result.sessionId);
+      this.setAgentStatus(id, 'done');
+      return result.output;
+    } finally {
+      if (outputTimer !== null) clearTimeout(outputTimer);
+    }
   }
 
   private async execute(goal: string, signal: AbortSignal): Promise<void> {
@@ -227,11 +281,11 @@ export class Orchestrator extends EventEmitter {
       const review = await this.invoke('reviewer', reviewPrompt, signal);
 
       this.setStage('synthesis', 'Этап 4/4: интегратор собирает итоговый ответ');
-      this.transfer('reviewer', 'integrator', 'Рецензия и варианты переданы на синтез');
+      this.transfer('reviewer', 'integrator', 'Исходная задача и рецензия переданы на синтез');
       const integrationPrompt = [
-        reviewPrompt,
-        solutionSection('Рецензия', review),
-        '\n\nСобери финальный ответ на исходную задачу пользователя.',
+        `Задача пользователя:\n${goal}`,
+        solutionSection('Согласованная рецензия решений', review),
+        '\n\nСобери финальный ответ, используя выводы и отобранные решения из рецензии.',
       ].join('\n');
       const result = await this.invoke('integrator', integrationPrompt, signal);
 

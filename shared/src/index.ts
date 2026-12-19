@@ -81,6 +81,18 @@ export interface RunMetrics {
   elapsedMs: number;
 }
 
+export interface RunHistoryEntry {
+  run: RunState;
+  agents: Record<AgentId, AgentState>;
+  events: DashboardEvent[];
+  metrics: RunMetrics;
+}
+
+export interface RunHistorySummary {
+  run: RunState;
+  metrics: RunMetrics;
+}
+
 export interface DashboardState {
   agents: Record<AgentId, AgentState>;
   run: RunState | null;

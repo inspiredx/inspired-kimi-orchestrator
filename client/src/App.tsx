@@ -8,6 +8,7 @@ import { AgentGraph } from './components/AgentGraph';
 import { EventLog } from './components/EventLog';
 import { GoalPanel } from './components/GoalPanel';
 import { Header } from './components/Header';
+import { HistoryPanel } from './components/HistoryPanel';
 import { OperationsPanel } from './components/OperationsPanel';
 import { ResultPanel } from './components/ResultPanel';
 import { useDashboard } from './hooks/useDashboard';
@@ -23,11 +24,12 @@ export default function App() {
     pendingAction,
     startRun,
     stopRun,
+    resetContext,
     clearRequestError,
     retry,
   } = useDashboard();
   const [selectedAgentId, setSelectedAgentId] = useState<AgentId>('coordinator');
-  const now = useNow();
+  const now = useNow(dashboard?.run?.status === 'running');
 
   return (
     <div className="app-shell">
@@ -72,6 +74,7 @@ export default function App() {
                 requestError={requestError}
                 onStart={startRun}
                 onStop={stopRun}
+                onResetContext={resetContext}
                 onClearError={clearRequestError}
               />
               <OperationsPanel run={dashboard.run} metrics={dashboard.metrics} now={now} />
@@ -82,6 +85,7 @@ export default function App() {
             </div>
             <AgentCards agents={dashboard.agents} selectedId={selectedAgentId} now={now} onSelect={setSelectedAgentId} />
             <ResultPanel run={dashboard.run} />
+            <HistoryPanel currentRun={dashboard.run} />
             <EventLog events={dashboard.events} />
           </>
         )}

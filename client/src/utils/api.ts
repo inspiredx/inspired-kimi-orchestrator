@@ -1,4 +1,4 @@
-import type { DashboardState, RunResponse, RunState } from '@agent-command-center/shared';
+import type { DashboardState, RunHistoryEntry, RunHistorySummary, RunResponse, RunState } from '@agent-command-center/shared';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -26,6 +26,14 @@ export function fetchDashboardState(signal?: AbortSignal): Promise<DashboardStat
   return request<DashboardState>('/api/state', { signal });
 }
 
+export function fetchRunHistory(signal?: AbortSignal): Promise<RunHistorySummary[]> {
+  return request<RunHistorySummary[]>('/api/history', { signal });
+}
+
+export function fetchRunHistoryEntry(id: string, signal?: AbortSignal): Promise<RunHistoryEntry> {
+  return request<RunHistoryEntry>(`/api/history/${encodeURIComponent(id)}`, { signal });
+}
+
 export function createRun(goal: string): Promise<RunState> {
   return request<RunResponse>('/api/runs', {
     method: 'POST',
@@ -38,6 +46,10 @@ export function stopRunRequest(runId: string): Promise<void> {
   return request<unknown>(`/api/runs/${encodeURIComponent(runId)}/stop`, {
     method: 'POST',
   }).then(() => undefined);
+}
+
+export function resetContextRequest(): Promise<void> {
+  return request<unknown>('/api/context/reset', { method: 'POST' }).then(() => undefined);
 }
 
 export function getErrorMessage(error: unknown): string {

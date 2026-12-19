@@ -20,6 +20,7 @@
     "build": "npm run build -w @agent-command-center/shared && npm run build -w server && npm run build -w client",
     "typecheck": "npm run typecheck -w @agent-command-center/shared && npm run typecheck -w server && npm run typecheck -w client",
     "start": "node server/dist/index.js",
+    "start:deepseek": "node --env-file=deepseek.local scripts/start-deepseek.mjs",
     "tailscale": "node scripts/tailscale-serve.mjs",
     "tailscale:stop": "node scripts/tailscale-serve.mjs stop"
   },

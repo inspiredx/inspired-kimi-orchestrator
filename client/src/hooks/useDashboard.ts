@@ -1,9 +1,9 @@
 import type { DashboardState, ServerMessage } from '@agent-command-center/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createRun, fetchDashboardState, getErrorMessage, stopRunRequest } from '../utils/api';
+import { createRun, fetchDashboardState, getErrorMessage, resetContextRequest, stopRunRequest } from '../utils/api';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
-export type PendingAction = 'start' | 'stop' | null;
+export type PendingAction = 'start' | 'stop' | 'reset' | null;
 
 const MAX_EVENTS = 300;
 const MAX_RECONNECT_DELAY = 15_000;
@@ -136,6 +136,20 @@ export function useDashboard() {
     }
   }, []);
 
+  const resetContext = useCallback(async (): Promise<boolean> => {
+    setPendingAction('reset');
+    setRequestError(null);
+    try {
+      await resetContextRequest();
+      return true;
+    } catch (error) {
+      setRequestError(getErrorMessage(error));
+      return false;
+    } finally {
+      setPendingAction(null);
+    }
+  }, []);
+
   const clearRequestError = useCallback(() => setRequestError(null), []);
 
   return {
@@ -147,6 +161,7 @@ export function useDashboard() {
     pendingAction,
     startRun,
     stopRun,
+    resetContext,
     clearRequestError,
     retry,
   };

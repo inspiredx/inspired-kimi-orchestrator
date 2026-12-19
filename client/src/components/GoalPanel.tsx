@@ -1,6 +1,6 @@
 import type { DashboardState } from '@agent-command-center/shared';
 import { motion } from 'motion/react';
-import { ArrowRight, CircleAlert, LoaderCircle, Play, Square, X } from 'lucide-react';
+import { ArrowRight, CircleAlert, LoaderCircle, Play, RotateCcw, Square, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { PendingAction } from '../hooks/useDashboard';
 
@@ -14,10 +14,11 @@ interface GoalPanelProps {
   requestError: string | null;
   onStart: (goal: string) => Promise<boolean>;
   onStop: (runId: string) => Promise<boolean>;
+  onResetContext: () => Promise<boolean>;
   onClearError: () => void;
 }
 
-export function GoalPanel({ run, cliAvailable, pendingAction, requestError, onStart, onStop, onClearError }: GoalPanelProps) {
+export function GoalPanel({ run, cliAvailable, pendingAction, requestError, onStart, onStop, onResetContext, onClearError }: GoalPanelProps) {
   const [goal, setGoal] = useState('');
   const [showValidation, setShowValidation] = useState(false);
   const trimmedGoal = goal.trim();
@@ -25,6 +26,7 @@ export function GoalPanel({ run, cliAvailable, pendingAction, requestError, onSt
   const isRunning = run?.status === 'running';
   const isStarting = pendingAction === 'start';
   const isStopping = pendingAction === 'stop';
+  const isResetting = pendingAction === 'reset';
   const startDisabled = !isValid || !cliAvailable || Boolean(isRunning) || pendingAction !== null;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -77,6 +79,12 @@ export function GoalPanel({ run, cliAvailable, pendingAction, requestError, onSt
             {!cliAvailable ? 'Запуск недоступен: Kimi Code CLI не найден.' : showValidation && !isValid ? `Нужно не меньше ${MIN_GOAL_LENGTH} символов.` : 'Enter — новая строка. Отправка — кнопкой.'}
           </div>
           <div className="goal-actions">
+            {!isRunning && (
+              <button className="button button--secondary" type="button" title="Начать следующие запросы с чистого контекста" disabled={pendingAction !== null} onClick={() => void onResetContext()}>
+                {isResetting ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={15} />}
+                {isResetting ? 'Сброс…' : 'Новый контекст'}
+              </button>
+            )}
             {isRunning && run && (
               <button className="button button--danger" type="button" disabled={pendingAction !== null} onClick={() => void onStop(run.id)}>
                 {isStopping ? <LoaderCircle className="spin" size={17} /> : <Square size={15} fill="currentColor" />}
